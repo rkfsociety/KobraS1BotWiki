@@ -21,6 +21,7 @@ from app.bot.manual_qa import find_manual_qa_answer
 from app.bot.reply_logging import add_to_recent_replies
 from app.bot.review_mention import reply_for_user
 from app.bot.stores import _record_bot_answer_context
+from app.bot.text_format import markdown_to_telegram_html
 from app.bot.user_context import record_bot_answer as _record_bot_ans
 
 
@@ -127,7 +128,7 @@ def _trigger_source(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
 
 
 def _manual_qa_answer_to_html(answer: str) -> str:
-    return "\n".join(html.escape(line) for line in (answer or "").splitlines())
+    return "\n".join(markdown_to_telegram_html(line) for line in (answer or "").splitlines())
 
 
 async def _try_reply_manual_qa(

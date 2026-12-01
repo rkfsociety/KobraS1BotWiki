@@ -5,6 +5,7 @@ import logging
 import re
 
 from telegram import Update
+from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from app.bot.ephemeral import schedule_delete_slash_command_and_reply
@@ -20,6 +21,7 @@ from app.bot.review_mention import (
 )
 from app.bot.bot_stats import record_answer as _record_stat
 from app.bot.stores import _record_bot_answer_context
+from app.bot.text_format import markdown_to_telegram_html
 from app.bot.text_heuristics import _model_slug_hints
 from app.ru_layer import expand_queries
 from app.web_wiki_index import WebWikiIndex
@@ -343,13 +345,17 @@ async def cmd_ii(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     body = _answer_body(answer, docs)
     outgoing_text = with_review_mention(body, settings) if should_tag_reviewer(target) else body
     message_parts = _split_telegram_text(outgoing_text)
+    # Конвертируем markdown в HTML после разбиения: конвертер при разорванной
+    # паре тегов безопасно откатывается к plain-тексту.
+    html_parts = [markdown_to_telegram_html(part) for part in message_parts]
     uid = command_msg.from_user.id if command_msg.from_user else None
     sent = await reply_for_user(
         target,
         settings,
-        message_parts[0],
+        html_parts[0],
         chat_store=context.application.bot_data.get("chat_store"),
         source="ai",
+        parse_mode=ParseMode.HTML,
         disable_web_page_preview=False,
         log_kind="cmd_ii",
         log_extra={
@@ -361,8 +367,8 @@ async def cmd_ii(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         },
         log_user_id=uid,
     )
-    for part in message_parts[1:]:
-        extra = await target.reply_text(part, disable_web_page_preview=False)
+    for part in html_parts[1:]:
+        extra = await target.reply_text(part, parse_mode=ParseMode.HTML, disable_web_page_preview=False)
         record_sent_bot_message(
             target,
             extra,

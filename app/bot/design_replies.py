@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from telegram import Message
+from telegram.constants import ParseMode
 
 from app.bot.reply_logging import log_bot_reply_for_message
 from app.bot.review_mention import record_sent_bot_message
+from app.bot.text_format import markdown_to_telegram_html
 from app.bot.text_heuristics import _model_slug_hints
 from app.printer_catalog import (
     explain_ace_filament_slot_reset,
@@ -42,12 +44,13 @@ async def _maybe_reply_printer_design_vs_question(
         expl = explain_door_vs_design(question, hints_d)
     if not expl:
         return None
-    sent = await msg.reply_text(expl, disable_web_page_preview=True)
-    record_sent_bot_message(msg, sent, chat_store=chat_store, text=expl, source="printer_design")
+    body = markdown_to_telegram_html(expl)
+    sent = await msg.reply_text(body, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+    record_sent_bot_message(msg, sent, chat_store=chat_store, text=body, source="printer_design")
     log_bot_reply_for_message(
         "printer_design_fact",
         msg=msg,
-        reply_text=expl,
+        reply_text=body,
         sent=sent,
         user_id=user_id,
         hints=" ".join(sorted(hints_d)) if hints_d else "slicer_ui_help",

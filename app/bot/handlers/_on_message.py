@@ -36,6 +36,7 @@ from app.bot.reply_logging import add_to_recent_replies, log_bot_reply_for_messa
 from app.bot.review_mention import record_sent_bot_message, reply_for_user
 from app.bot.stores import _record_bot_answer_context
 from app.bot.telegram_log_mirror import LOG_MIRROR_TEXT_MAX
+from app.bot.text_format import markdown_to_telegram_html
 from app.bot.text_heuristics import (
     _extract_error_code,
     _is_conversational_chatter,
@@ -113,13 +114,14 @@ async def _try_context_ai_reply(
     if not answer:
         return False
 
-    body = f"🤖 {answer.strip()}"
+    body = markdown_to_telegram_html(f"🤖 {answer.strip()}")
     sent = await reply_for_user(
         msg,
         settings,
         body,
         chat_store=context.application.bot_data.get("chat_store"),
         source="ai_context",
+        parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
         log_kind="ai_context",
         log_extra={
@@ -469,7 +471,12 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
 
     # Вне настроенного контекста отвечать нельзя, но вопрос сохраняем в общей очереди.
+    # Болтовню и реплики переписки не пишем: локальная эвристика вопроса без AI-вызова.
     if not can_reply:
+        if looks_like_question is None and not index.looks_like_question(text):
+            if settings.log_decisions:
+                log_skip(chat_id, "collect_not_a_question", msg=msg)
+            return
         add_missed_question(text=text, score=None, best_url=None, chat_id=chat_id)
         if settings.log_decisions:
             log_skip(chat_id, "collect_only", msg=msg)
