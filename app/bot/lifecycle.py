@@ -91,18 +91,43 @@ from app.web_wiki_index import WebWikiIndex, WebWikiIndexer
 
 LITEROUTER_MODEL_REFRESH_SECONDS = 60 * 60
 
+# Предупреждение о неудачном обновлении логируем только при смене состояния,
+# чтобы при недоступности провайдера не спамить лог-группу каждый час.
+_literouter_refresh_last_failed: bool = False
+
 
 async def _refresh_literouter_models(settings: Settings) -> None:
+    global _literouter_refresh_last_failed
+
     if not settings.literouter_enabled or not settings.literouter_api_key:
         return
     previous = get_literouter_models(settings)
     try:
         refreshed = await refresh_literouter_model_order(settings)
     except LiteRouterError as exc:
-        logging.warning("Не удалось обновить список моделей LiteRouter: %s", exc)
+        if not _literouter_refresh_last_failed:
+            logging.warning("Не удалось обновить список моделей LiteRouter: %s", exc)
+            _literouter_refresh_last_failed = True
         return
-    if refreshed != previous:
-        logging.info("Список моделей LiteRouter обновлён: %s", ", ".join(refreshed))
+    _literouter_refresh_last_failed = False
+    previous_set = set(previous)
+    refreshed_set = set(refreshed)
+    added = [model for model in refreshed if model not in previous_set]
+    removed = [model for model in previous if model not in refreshed_set]
+    if added or removed:
+        parts = []
+        if added:
+            parts.append("+ " + ", ".join(added))
+        if removed:
+            parts.append("- " + ", ".join(removed))
+        logging.info(
+            "Список моделей LiteRouter обновлён (%d → %d): %s",
+            len(previous),
+            len(refreshed),
+            "; ".join(parts),
+        )
+    # Полный порядок моделей — только в DEBUG: в лог-группу (INFO+) не уходит.
+    logging.debug("Порядок моделей LiteRouter: %s", ", ".join(refreshed))
 
 
 async def refresh_literouter_models_job(context: ContextTypes.DEFAULT_TYPE) -> None:
