@@ -74,6 +74,12 @@ def test_daily_stats_are_separated_by_group_and_topic():
 
 
 def test_daily_stats_prefers_canonical_store_counts_and_topics():
+    # Дата в окне хранения (31 день): захардкоженная дата со временем
+    # выходит за окно и тест начинает падать (нормализация подменяет день).
+    from datetime import date as _date
+
+    day = _date.today().isoformat()
+
     class Store:
         def count_chat_messages(self, chat_id, start_ts, end_ts, *, topic_id, role):
             assert chat_id == -100
@@ -81,16 +87,16 @@ def test_daily_stats_prefers_canonical_store_counts_and_topics():
             return {("user", None): 12, ("bot", None): 3}[(role, topic_id)]
 
         def list_daily_topics(self, *, chat_id, day, limit):
-            assert (chat_id, day, limit) == (-100, "2026-09-16", 3)
+            assert (chat_id, day, limit) == (-100, _date.today().isoformat(), 3)
             return [("Сопло", 8)]
 
     bd = {"chat_store": Store(), "bot_stats": {"daily_scopes": {}}}
 
-    daily = get_daily_stats(bd, chat_id=-100, day="2026-09-16")
+    daily = get_daily_stats(bd, chat_id=-100, day=day)
 
     assert daily["total_incoming"] == 12
     assert daily["total_answers"] == 3
-    assert get_daily_top_topics(bd, chat_id=-100, day="2026-09-16") == [("Сопло", 8)]
+    assert get_daily_top_topics(bd, chat_id=-100, day=day) == [("Сопло", 8)]
 
 
 def test_global_readers_prefer_canonical_store(tmp_path):
