@@ -625,3 +625,47 @@ def test_fetch_docs_skips_oversized_page_before_html_parse(monkeypatch):
 
     with pytest.raises(RuntimeError, match="скачать страницы"):
         _fetch_docs(["https://wiki.test/page"])
+
+
+def test_status_snapshot_logs_info_only_on_status_change(caplog):
+    """Повторные снапшоты шага индексера не должны спамить лог-зеркало (INFO)."""
+    import logging as _logging
+
+    state = web_wiki_index.WikiState(
+        sitemap_url="https://wiki.test/sitemap.xml",
+        base_url="https://wiki.test",
+        max_pages=10,
+        urls=[],
+        status="running",
+    )
+    indexer = WebWikiIndexer(
+        index=WebWikiIndex.empty(),
+        cache_path="unused-cache.json",
+        state_path="unused-state.json",
+        sitemap_url="https://wiki.test/sitemap.xml",
+        base_url="https://wiki.test",
+        max_pages=10,
+    )
+
+    with caplog.at_level(_logging.DEBUG):
+        indexer._log_status_snapshot(state, queue=5, docs=100, updated=3)
+        indexer._log_status_snapshot(state, queue=4, docs=101, updated=1)
+        indexer._log_status_snapshot(state, queue=4, docs=101, updated=0)
+        state.status = "waiting-retry"
+        indexer._log_status_snapshot(state, queue=1, docs=101, updated=0)
+        indexer._log_status_snapshot(state, queue=1, docs=101, updated=0)
+
+    infos = [
+        r.getMessage() for r in caplog.records
+        if r.levelno == _logging.INFO and r.getMessage().startswith("Индексация вики:")
+    ]
+    debugs = [
+        r.getMessage() for r in caplog.records
+        if r.levelno == _logging.DEBUG and r.getMessage().startswith("Индексация вики:")
+    ]
+
+    # INFO — только первая строка статуса и смена статуса; повторы — DEBUG.
+    assert len(infos) == 2
+    assert "status=running" in infos[0]
+    assert "status=waiting-retry" in infos[1]
+    assert len(debugs) == 3

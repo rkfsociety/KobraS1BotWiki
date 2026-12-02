@@ -1062,15 +1062,30 @@ class WebWikiIndexer:
                     self.index.upsert_docs(changed_docs)
                 self._state = state
                 self._docs_by_url = docs
-                logging.info(
-                    "Индексация вики: status=%s queue=%d docs=%d updated=%d",
-                    state.status, len(state.urls), len(docs), len(changed_docs),
-                )
+                self._log_status_snapshot(state, len(state.urls), len(docs), len(changed_docs))
                 return len(changed_docs)
             finally:
                 client.close()
         finally:
             self._crawler_lock.release()
+
+    def _log_status_snapshot(
+        self, state: WikiState, queue: int, docs: int, updated: int
+    ) -> None:
+        """Периодический снапшот шага индексера.
+
+        На INFO логируем только смену статуса: повторные снапшоты идут на DEBUG,
+        чтобы не спамить лог-зеркало в Telegram (оно слушает INFO и выше).
+        """
+        snapshot = (
+            "Индексация вики: status=%s queue=%d docs=%d updated=%d",
+            state.status, queue, docs, updated,
+        )
+        if state.status != getattr(self, "_last_logged_status", None):
+            self._last_logged_status = state.status
+            logging.info(*snapshot)
+        else:
+            logging.debug(*snapshot)
 
     def _process_page_response(
         self,
